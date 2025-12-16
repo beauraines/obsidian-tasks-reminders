@@ -5,13 +5,15 @@ const path   = require("path");
 const chrono = require("chrono-node");
 const { format } = require("date-fns");
 
-// Map simple repeats -> Tasks plugin syntax
+/**
+ * Map simple repeats -> Tasks plugin syntax
+ */
 function mkRecurrence(r) {
   r = r.toLowerCase();
-  if (r.match(/daily|day/))   return "🔁 1d";
-  if (r.match(/weekly|week/)) return "🔁 1w";
-  if (r.match(/monthly|month/)) return "🔁 1M";
-  if (r.match(/yearly|year/)) return "🔁 1y";
+  if (r.match(/daily|day/))    return "🔁 1d";
+  if (r.match(/weekly|week/))  return "🔁 1w";
+  if (r.match(/monthly|month/))return "🔁 1M";
+  if (r.match(/yearly|year/))  return "🔁 1y";
   // allow ISO style: 2w,3d,1M, etc.
   if (r.match(/^\d+[dMyw]$/))  return `🔁 ${r}`;
   return `🔁 ${r}`;
@@ -21,72 +23,104 @@ function formatDate(d) {
   return format(d, "yyyy-MM-dd");
 }
 
-// Take all tokens after “add” and split into keyed items or text
+/**
+ * Parse tokens based on RTM smart add syntax and our CLI extensions
+ */
 function parseSmartTokens(tokens) {
   const result = {
     textParts: [],
     due:       null,
+    start:     null,
     repeat:    null,
     tags:      [],
     priority:  null,
     list:      null,
-    location:  null,
+    location:  null
   };
 
   tokens.forEach(tok => {
+    // Priority via !n (e.g. !1)
+    if (/^![1-4]$/.test(tok)) {
+      result.priority = `🔺${tok.slice(1)}`;
+      return;
+    }
+    // Due date via ^token (e.g. ^tomorrow or ^2024-06-15)
+    if (/^\^.+/.test(tok)) {
+      const val = tok.slice(1);
+      const dt = chrono.parseDate(val);
+      if (dt) result.due = formatDate(dt);
+      return;
+    }
+    // Start date via ~token (e.g. ~next Monday)
+    if (/^~.+/.test(tok)) {
+      const val = tok.slice(1);
+      const dt = chrono.parseDate(val);
+      if (dt) result.start = formatDate(dt);
+      return;
+    }
+    // Recurrence via *token (e.g. *weekly or *2w)
+    if (/^\*.+/.test(tok)) {
+      const val = tok.slice(1);
+      result.repeat = mkRecurrence(val);
+      return;
+    }
+    // Tag via #tag
+    if (/^#\w+/.test(tok)) {
+      result.tags.push(tok);
+      return;
+    }
+    // location via @place
+    if (/^@.+/.test(tok)) {
+      result.location = `📍 ${tok.slice(1)}`;
+      return;
+    }
+    // key:value syntax
     const [rawKey, ...rest] = tok.split(":");
     const key = rawKey.toLowerCase();
     const val = rest.join(":");
     switch (key) {
-      case "due":
+      case "due": // fallback due syntax
       case "d":
-        // Natural language due date
-        const dt = chrono.parseDate(val);
-        if (dt) result.due = formatDate(dt);
-        break;
-
-      case "repeat":
+        if (val) {
+          const dt = chrono.parseDate(val);
+          if (dt) result.due = formatDate(dt);
+        }
+        return;
+      case "start":
+      case "s":
+        if (val) {
+          const dt = chrono.parseDate(val);
+          if (dt) result.start = formatDate(dt);
+        }
+        return;
+      case "repeat": // fallback repeat
       case "r":
-        result.repeat = mkRecurrence(val);
-        break;
-
+        if (val) result.repeat = mkRecurrence(val);
+        return;
       case "tag":
       case "tags":
       case "t":
-        // allow multiple tags: comma or repeat key
-        val.split(/,|\s+/).forEach(tag=>{
-          if (tag) result.tags.push( tag.startsWith("#") ? tag : "#" + tag );
+        val.split(/,|\s+/).forEach(tag => {
+          if (tag) result.tags.push(tag.startsWith("#") ? tag : `#${tag}`);
         });
-        break;
-
+        return;
       case "priority":
       case "p":
-        const n = parseInt(val);
-        if (n>=1 && n<=4) result.priority = `🔺${n}`;
-        break;
-
+        const n = parseInt(val, 10);
+        if (n >= 1 && n <= 4) result.priority = `🔺${n}`;
+        return;
       case "list":
       case "l":
-        // we'll use this to pick file: e.g. inbox -> inbox.md
-        result.list = val;
-        break;
-
+        if (val) result.list = val;
+        return;
       case "location":
       case "loc":
-      case "place":
-        // optional free-form; prepend with 📍
-        result.location = `📍 ${val}`;
-        break;
-
+        if (val) result.location = `📍 ${val}`;
+        return;
       default:
-        // if it wasn't key:val, treat as text
-        if (rest.length>0) {
-          // unknownKey:stuff → include literally in text
-          result.textParts.push(tok);
-        } else {
-          // plain word → part of description
-          result.textParts.push(tok);
-        }
+        // no recognized key, treat as text
+        result.textParts.push(tok);
+        return;
     }
   });
 
@@ -96,14 +130,12 @@ function parseSmartTokens(tokens) {
 async function main() {
   const argv = process.argv.slice(2);
   if (argv[0] !== "add") {
-    console.error("Usage: otask add <smart syntax tokens>");
+    console.error("Usage: otask add <smart tokens>");
     process.exit(1);
   }
 
-  // everything after “add”
   const tokens = argv.slice(1);
-  const { textParts, due, repeat, tags, priority, list, location } =
-    parseSmartTokens(tokens);
+  const { textParts, due, start, repeat, tags, priority, list, location } = parseSmartTokens(tokens);
 
   if (textParts.length === 0) {
     console.error("Error: no task text provided.");
@@ -112,6 +144,7 @@ async function main() {
 
   // Build the one-liner
   const parts = ["- [ ]", textParts.join(" ")];
+  if (start)    parts.push("⏳", start);
   if (due)      parts.push("📅", due);
   if (repeat)   parts.push(repeat);
   if (priority) parts.push(priority);
@@ -120,8 +153,7 @@ async function main() {
 
   const line = parts.join(" ").trim() + "\n";
 
-  // Decide file to append to
-  // Default: tasks.md in CWD; if list:inbox → inbox.md
+  // Determine file to append to
   const vaultRoot = process.cwd();
   const filename  = list ? `${list}.md` : "tasks.md";
   const filePath  = path.join(vaultRoot, filename);
@@ -130,7 +162,7 @@ async function main() {
   console.log(`Appended to ${filename}: ${line.trim()}`);
 }
 
-main().catch(err=>{
+main().catch(err => {
   console.error(err);
   process.exit(1);
 });
