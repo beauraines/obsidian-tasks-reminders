@@ -1,0 +1,25 @@
+{
+  "name": "obsidian-tasks-cli",
+  "version": "1.0.0",
+  "description": "CLI for creating Obsidian Tasks with RTM-style smart add syntax, plus automated reminders sync.",
+  "main": "cli.js",
+  "bin": {
+    "otask": "./cli.js"
+  },
+  "scripts": {
+    "test": "jest"
+  },
+  "dependencies": {
+    "chrono-node": "^2.3.1",
+    "date-fns": "^2.30.0",
+    "yargs": "^17.7.2"
+  },
+  "devDependencies": {
+    "jest": "^29.0.0"
+  },
+  "jest": {
+    "testEnvironment": "node"
+  },
+  "author": "",
+  "license": "MIT"
+}

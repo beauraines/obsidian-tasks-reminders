@@ -1,5 +1,12 @@
 # Obsidian-Tasks-CLI Setup Instructions
 
+This project provides:
+
+• A CLI (`otask`) for smart-adding tasks to your Obsidian vault using RTM-style syntax.
+• A sync script (`sync.js`) that parses your vault’s markdown and upserts tasks into Azure Table Storage.
+• An Azure Function (`function/index.js`) that triggers on a schedule, reads due/overdue tasks, sends reminders via Pushover, and marks them notified.
+
+
 Follow these steps to get all components up and running:
 
 ---
@@ -27,13 +34,35 @@ npm init -y
 ```
 npm install chrono-node date-fns yargs
 ```
+```
+npm install chrono-node date-fns yargs
+```
 
 ### Sync Script (`sync.js`)
 ```
 npm install @azure/data-tables glob dayjs crypto
 ```
 
-### Azure Function (`function/index.js`)
+### Testing Environment (Jest)
+```
+npm install --save-dev jest
+``` 
+
+Add the following to your `package.json` under `scripts`:
+```json
+"scripts": {
+  "test": "jest"
+}
+```
+
+Run tests with:
+```
+npm test
+```
+
+---
+
+### CLI (`cli.js`)
 
 Inside `function/` (or at project root if you prefer):
 ```
