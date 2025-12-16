@@ -117,6 +117,26 @@ All data remains in your Markdown vault, versioned by Git.
 
 ---
 
+## Note on Task Sync Script
+
+The `sync.js` script deliberately filters which tasks get uploaded to Azure Table Storage, so you won’t see _every_ checkbox in your vault. By default it:
+
+- Only matches unchecked Tasks-plugin style checkboxes (`- [ ]`). Completed tasks (`- [x]`) are ignored.
+- Only upserts tasks that include a `📅 YYYY-MM-DD` due date tag. Undated tasks are skipped.
+- Uses a unique key derived from the file path and line number (`hashId(file, line)`) to upsert rather than duplicate entries.
+
+This design keeps your table focused on actionable, due-dated, open tasks.
+
+### Potential Future Enhancements
+
+- Loosen the regex in `parseTaskLine()` to include undated tasks (or tasks with a `⏳` start date) and store them in a separate partition/table.
+- Add support for `⏳` (start dates) and other inline metadata like locations, contexts, or URLs.
+- Generate more stable row keys (e.g. based on a persistent task ID) to handle moved or reordered tasks without creating “new” entries.
+- Extend metadata parsing for priority, tags, custom fields, and map them to table columns for richer filtering/alerting.
+- Automatically retire or archive past-due tasks based on additional markers or status updates.
+
+---
+
 ## Contributing
 
 Feel free to open issues or pull requests to:
